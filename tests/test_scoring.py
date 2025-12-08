@@ -1,5 +1,5 @@
 import pytest
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from unittest.mock import Mock, AsyncMock
 from app.core.models import CaptureWindowRequest
 from app.services.scoring_service import ScoringService
@@ -25,7 +25,7 @@ async def test_scoring_night(mock_weather_client, mock_solar_client):
     
     start_date = date(2023, 1, 1)
     # Populate weather map for one interval
-    dt = datetime.combine(start_date, time(0, 0))
+    dt = datetime.combine(start_date, time(0, 0)).replace(tzinfo=timezone.utc)
     # Return safe weather
     weather_map = {
         dt: WeatherData(rain=False, wind_speed=5.0, cloud_cover=0, is_day=False)
@@ -56,7 +56,7 @@ async def test_scoring_excellent(mock_weather_client, mock_solar_client):
     mock_solar_client.get_solar_position.return_value = {'elevation': 65.0, 'azimuth': 180.0}
     
     start_date = date(2023, 1, 1)
-    dt = datetime.combine(start_date, time(12, 0)) # noon
+    dt = datetime.combine(start_date, time(12, 0)).replace(tzinfo=timezone.utc) # noon
     
     weather_map = {
         dt: WeatherData(rain=False, wind_speed=2.0, cloud_cover=0, is_day=True)
@@ -90,7 +90,7 @@ async def test_scoring_rain(mock_weather_client, mock_solar_client):
     mock_solar_client.get_solar_position.return_value = {'elevation': 70.0, 'azimuth': 180.0}
     
     start_date = date(2023, 1, 1)
-    dt = datetime.combine(start_date, time(12, 0))
+    dt = datetime.combine(start_date, time(12, 0)).replace(tzinfo=timezone.utc)
     
     weather_map = {
         dt: WeatherData(rain=True, wind_speed=2.0, cloud_cover=50, is_day=True)
@@ -117,7 +117,7 @@ async def test_diffused_light_bonus(mock_weather_client, mock_solar_client):
     mock_solar_client.get_solar_position.return_value = {'elevation': 50.0, 'azimuth': 180.0}
     
     start_date = date(2023, 1, 1)
-    dt = datetime.combine(start_date, time(12, 0))
+    dt = datetime.combine(start_date, time(12, 0)).replace(tzinfo=timezone.utc)
     
     weather_map = {
         dt: WeatherData(rain=False, wind_speed=2.0, cloud_cover=80, is_day=True)

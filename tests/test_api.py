@@ -19,7 +19,14 @@ async def mock_get_scoring_service():
             elevation=65.0,
             wind_speed=2.0,
             cloud_cover=0,
-            rain=False
+            rain=False,
+            is_day=True,
+            daylight_condition="Excellent",
+            cloud_condition="Clear",
+            wind_strength="Light Breeze",
+            diffused_light=False,
+            azimuth=180.0,
+            inspection_quality_score=90
         )
     ]
     return mock_service
@@ -29,7 +36,8 @@ app.dependency_overrides[get_scoring_service] = mock_get_scoring_service
 def test_root():
     response = client.get("/")
     assert response.status_code == 200
-    assert response.json() == {"message": "Optimal Capture Window Service is running"}
+    assert "text/html" in response.headers["content-type"]
+
 
 def test_optimize_endpoint():
     today = date.today()

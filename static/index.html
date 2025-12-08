@@ -233,6 +233,9 @@
         </div>
 
         <div id="loading" class="hidden">Parsing satellite data...</div>
+        <div id="responseTimer"
+            style="text-align: center; color: var(--text-secondary); margin-bottom: 1rem; font-family: monospace;">
+        </div>
         <div id="results" class="results"></div>
 
         <div class="card" style="margin-top: 2rem;">
@@ -269,11 +272,15 @@
             };
 
             try {
+                const startTime = performance.now();
                 const response = await fetch('/api/v1/optimize', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(data)
                 });
+                const endTime = performance.now();
+                const duration = (endTime - startTime).toFixed(0);
+                document.getElementById('responseTimer').textContent = `Response time: ${duration} ms`;
 
                 if (!response.ok) throw new Error('Network response was not ok');
 
