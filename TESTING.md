@@ -30,6 +30,11 @@ To run only the API tests, for example:
 pytest tests/test_api.py
 ```
 
+### 4. Run app
+```bash
+uvicorn app.main:app --reload --port 8001
+```
+
 ## Viewing Logs and Output
 
 By default, `pytest` captures standard output (print statements) and log messages to keep the console clean. Here is how to see them.

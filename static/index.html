@@ -282,7 +282,26 @@
                 const duration = (endTime - startTime).toFixed(0);
                 document.getElementById('responseTimer').textContent = `Response time: ${duration} ms`;
 
-                if (!response.ok) throw new Error('Network response was not ok');
+                if (!response.ok) {
+                    let errorMessage = `Status ${response.status}: ${response.statusText}`;
+                    try {
+                        const errorData = await response.json();
+                        if (errorData.detail) {
+                            errorMessage += `\nDetail: ${errorData.detail}`;
+                        }
+                        // If traceback is present, we might want to log it or show it
+                        if (errorData.traceback) {
+                            console.error("Server Traceback:\n", errorData.traceback);
+                            // Append traceback to message for UI visibility in this debug phase
+                            errorMessage += `\n\nTraceback:\n${errorData.traceback}`;
+                        }
+                    } catch (e) {
+                        // Could not parse JSON, try text
+                        const text = await response.text();
+                        if (text) errorMessage += `\nResponse: ${text}`;
+                    }
+                    throw new Error(errorMessage);
+                }
 
                 const result = await response.json();
 
@@ -336,7 +355,15 @@
             } catch (error) {
                 console.error(error);
                 loadingDiv.classList.add('hidden');
-                resultsDiv.innerHTML = '<div style="text-align:center; color: var(--danger)">Error fetching data. Check console.</div>';
+                resultsDiv.innerHTML = `<div style="text-align:center; color: var(--danger)">
+                    <strong>Error:</strong> ${error.message}<br>
+                    <small>Check console for details.</small>
+                </div>`;
+
+                // Also show in raw response if possible
+                if (document.getElementById('rawResponse').textContent === "") {
+                    document.getElementById('rawResponse').textContent = error.stack || error.toString();
+                }
             }
         });
     </script>
