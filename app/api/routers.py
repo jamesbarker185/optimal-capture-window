@@ -14,7 +14,7 @@ async def calculate_optimal_windows(
     """
     Determine the best time to fly based on lighting and weather.
     """
-    windows = service.calculate_optimal_windows(request)
+    windows = await service.calculate_optimal_windows(request)
     
     return CaptureWindowResponse(
         request_id=str(uuid.uuid4()),
