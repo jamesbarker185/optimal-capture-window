@@ -2,6 +2,8 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Dict, NamedTuple, Optional
 import httpx
 
+from app.core.config import settings
+
 class WeatherData(NamedTuple):
     rain: bool
     wind_speed: float  # m/s
@@ -9,8 +11,6 @@ class WeatherData(NamedTuple):
     is_day: bool
 
 class WeatherClient:
-    BASE_URL = "https://api.open-meteo.com/v1/forecast"
-
     async def get_forecasts(self, latitude: float, longitude: float, start_date: date, end_date: date) -> Dict[datetime, WeatherData]:
         # Extend range by 1 day on each side to ensure coverage for timezone offsets
         # e.g. requesting 2025-12-08 Local (UTC+8) requires 2025-12-07 16:00 UTC
@@ -38,7 +38,7 @@ class WeatherClient:
         }
 
         async with httpx.AsyncClient() as client:
-            response = await client.get(self.BASE_URL, params=params)
+            response = await client.get(settings.OPEN_METEO_URL, params=params)
             response.raise_for_status()
             data = response.json()
 

@@ -72,18 +72,20 @@ async def test_scoring_excellent(mock_weather_client, mock_solar_client):
     windows = await service.calculate_optimal_windows(req)
     
     assert len(windows) > 0
-    assert windows[0].start_time == dt
-    assert windows[0].inspection_quality_score == 90
-    assert windows[0].daylight_condition == "Excellent"
+    # Find the window for our target time
+    target_window = next((w for w in windows if w.start_time == dt), None)
+    assert target_window is not None
+    assert target_window.inspection_quality_score == 90
+    assert target_window.daylight_condition == "Excellent"
     
     # Validate flattened fields
-    assert windows[0].elevation == 65.0
-    assert windows[0].azimuth == 180.0
-    assert windows[0].wind_speed == 2.0
-    assert windows[0].cloud_cover == 0
-    assert windows[0].rain is False
-    assert windows[0].is_day is True
-    assert windows[0].processing_time_ms >= 0.0
+    assert target_window.elevation == 65.0
+    assert target_window.azimuth == 180.0
+    assert target_window.wind_speed == 2.0
+    assert target_window.cloud_cover == 0
+    assert target_window.rain is False
+    assert target_window.is_day is True
+    assert target_window.processing_time_ms >= 0.0
 
 @pytest.mark.anyio
 async def test_scoring_rain(mock_weather_client, mock_solar_client):
@@ -107,7 +109,11 @@ async def test_scoring_rain(mock_weather_client, mock_solar_client):
     windows = await service.calculate_optimal_windows(req)
     # Score 0 for rain, but still returned
     assert len(windows) > 0
-    assert windows[0].inspection_quality_score == 0
+    
+    # Find the window for our target time
+    target_window = next((w for w in windows if w.start_time == dt), None)
+    assert target_window is not None
+    assert target_window.inspection_quality_score == 0
 
 @pytest.mark.anyio
 async def test_diffused_light_bonus(mock_weather_client, mock_solar_client):
@@ -132,7 +138,10 @@ async def test_diffused_light_bonus(mock_weather_client, mock_solar_client):
     )
     
     windows = await service.calculate_optimal_windows(req)
-    assert len(windows) > 0
-    assert windows[0].inspection_quality_score == 80 # 70 + 10
-    assert windows[0].diffused_light is True
-    assert windows[0].cloud_cover == 80  
+    # Find the window for our target time
+    target_window = next((w for w in windows if w.start_time == dt), None)
+    assert target_window is not None
+
+    assert target_window.inspection_quality_score == 80 # 70 + 10
+    assert target_window.diffused_light is True
+    assert target_window.cloud_cover == 80  

@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 from app.api.dependencies import get_scoring_service
@@ -14,8 +15,6 @@ async def mock_get_scoring_service():
         TimeSlot(
             start_time=datetime.now(),
             end_time=datetime.now() + timedelta(minutes=15),
-            quality_score=90,
-            description="Excellent",
             elevation=65.0,
             wind_speed=2.0,
             cloud_cover=0,
@@ -31,7 +30,11 @@ async def mock_get_scoring_service():
     ]
     return mock_service
 
-app.dependency_overrides[get_scoring_service] = mock_get_scoring_service
+@pytest.fixture(autouse=True)
+def override_dependency():
+    app.dependency_overrides[get_scoring_service] = mock_get_scoring_service
+    yield
+    app.dependency_overrides = {}
 
 def test_root():
     response = client.get("/")

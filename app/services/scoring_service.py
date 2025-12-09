@@ -4,12 +4,15 @@ from datetime import datetime, timedelta
 from app.core.models import CaptureWindowRequest, TimeSlot
 from app.services.weather_client import WeatherClient
 from app.services.solar_client import SolarClient
+from app.core.config import settings
+from app.core.logging import logger
 from app.utils.time_utils import generate_time_intervals
 
 class ScoringService:
     def __init__(self, weather_client: Optional[WeatherClient] = None, solar_client: Optional[SolarClient] = None):
         self.weather_client = weather_client or WeatherClient()
         self.solar_client = solar_client or SolarClient()
+        logger.info("ScoringService initialized")
 
     async def calculate_optimal_windows(self, request: CaptureWindowRequest) -> List[TimeSlot]:
         lat = request.latitude
@@ -177,6 +180,8 @@ class ScoringService:
 
             raw_slots.append(slot)
             
+        logger.info(f"Calculated {len(raw_slots)} raw slots")
+        
         # 3. Aggregate Consecutive Slots
         if not raw_slots:
             return []
