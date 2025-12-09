@@ -83,6 +83,7 @@ async def test_scoring_excellent(mock_weather_client, mock_solar_client):
     assert windows[0].cloud_cover == 0
     assert windows[0].rain is False
     assert windows[0].is_day is True
+    assert windows[0].processing_time_ms >= 0.0
 
 @pytest.mark.anyio
 async def test_scoring_rain(mock_weather_client, mock_solar_client):

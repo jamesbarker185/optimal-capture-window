@@ -15,99 +15,166 @@ class ScoringService:
         lat = request.latitude
         lon = request.longitude
         
+    async def calculate_optimal_windows(self, request: CaptureWindowRequest) -> List[TimeSlot]:
+        lat = request.latitude
+        lon = request.longitude
+        
+        attrs = request.include_attributes
+        
+        # Define Attribute Groups
+        WEATHER_ATTRS = {
+            "cloud_cover", "wind_speed", "rain", "cloud_condition", 
+            "wind_strength", "is_day", "diffused_light"
+        }
+        SOLAR_ATTRS = {
+            "elevation", "azimuth", "daylight_condition", 
+            "diffused_light" # diffused_light needs both
+        }
+        
+        # Determine what to fetch
+        fetch_weather = True
+        fetch_solar = True
+        
+        # If specific attributes requested
+        if attrs is not None and len(attrs) > 0:
+            requested_set = set(attrs)
+            
+            # Special case: inspection_quality_score needs everything
+            if "inspection_quality_score" in requested_set:
+                fetch_weather = True
+                fetch_solar = True
+            else:
+                # Check intersection
+                fetch_weather = len(requested_set.intersection(WEATHER_ATTRS)) > 0
+                fetch_solar = len(requested_set.intersection(SOLAR_ATTRS)) > 0
+        else:
+            # Default: Fetch All
+            fetch_weather = True
+            fetch_solar = True
+
         raw_slots: List[TimeSlot] = []
         
-        # 1. Fetch Weather Data for the entire range
-        # WeatherClient is now async and fetches bulk
-        weather_map = await self.weather_client.get_forecasts(
-            lat, lon, request.date_range_start, request.date_range_end
-        )
+        # 1. Fetch Weather Data (Conditional)
+        weather_map = {}
+        if fetch_weather:
+            weather_map = await self.weather_client.get_forecasts(
+                lat, lon, request.date_range_start, request.date_range_end
+            )
         
-        # 2. Calculate Score for each interval
+        # 2. Iterate intervals
         from datetime import timezone
-        for dt in generate_time_intervals(request.date_range_start, request.date_range_end, timezone_str=request.timezone):
-            # Fetch Data
-            # Note: dt is timezone-aware now. Weather map keys are UTC aware.
-            # Convert current dt to UTC to lookup
-            lookup_dt = dt.astimezone(timezone.utc)
-            weather = weather_map.get(lookup_dt)
-            
-            # If no weather data, skip
-            if not weather:
-                continue
+        import time
 
-            solar_data = self.solar_client.get_solar_position(lat, lon, dt)
-            elevation = solar_data['elevation']
-            azimuth = solar_data['azimuth']
+        for dt in generate_time_intervals(request.date_range_start, request.date_range_end, timezone_str=request.timezone):
+            t_start = time.perf_counter()
+
+            # Init vars
+            weather = None
+            elevation = None
+            azimuth = None
+            daylight_cond = None
+            cloud_cond = None
+            wind_str = None
+            is_diffused = None
+            score = None
             
-            # 1. Daylight Condition (Elevation based)
-            daylight_cond = "Night"
-            if elevation >= 60:
-                daylight_cond = "Excellent"
-            elif elevation >= 45:
-                daylight_cond = "Good"
-            elif elevation >= 0:
-                daylight_cond = "Poor (Low Sun)"
-            
-            # 2. Cloud Condition
-            cc = weather.cloud_cover
-            if cc <= 10: cloud_cond = "Clear"
-            elif cc <= 30: cloud_cond = "Mostly Clear"
-            elif cc <= 70: cloud_cond = "Partly Cloudy"
-            else: cloud_cond = "Overcast"
-            
-            # 3. Wind Strength (Beaufort Scale partial)
-            ws = weather.wind_speed
-            if ws < 0.5: wind_str = "Calm"
-            elif ws < 1.5: wind_str = "Light Air"
-            elif ws < 3.3: wind_str = "Light Breeze"
-            elif ws < 5.5: wind_str = "Gentle Breeze"
-            elif ws < 8.0: wind_str = "Moderate Breeze"
-            elif ws < 10.8: wind_str = "Fresh Breeze"
-            else: wind_str = "Strong Breeze"
-            
-            # 4. Diffused Light
-            # Trigger if Overcast (>70%) and Sun is decently high (>45deg)
-            is_diffused = (cc > 70 and elevation > 45)
-            
-            # 5. Calculate Score
-            score = 0
-            
-            # Safety checks first (Rain or excessive wind)
-            # Note: We still return the slot, just with low score
-            unsafe = weather.rain or ws > 10.7
-            
-            if not unsafe:
-                # Base Score from Elevation
-                if elevation < 0:
-                     score = 0 # Night
-                elif elevation < 45:
-                    score = 20
-                elif elevation < 60:
-                    score = 70
-                else:
-                    score = 90
+            # --- Weather ---
+            if fetch_weather:
+                lookup_dt = dt.astimezone(timezone.utc)
+                weather = weather_map.get(lookup_dt)
                 
-                # Modifiers
-                if is_diffused and score > 0:
-                    score = min(score + 10, 100)
+                if weather:
+                    # Cloud Condition
+                    cc = weather.cloud_cover
+                    if cc <= 10: cloud_cond = "Clear"
+                    elif cc <= 30: cloud_cond = "Mostly Clear"
+                    elif cc <= 70: cloud_cond = "Partly Cloudy"
+                    else: cloud_cond = "Overcast"
+                    
+                    # Wind Strength
+                    ws = weather.wind_speed
+                    if ws < 0.5: wind_str = "Calm"
+                    elif ws < 1.5: wind_str = "Light Air"
+                    elif ws < 3.3: wind_str = "Light Breeze"
+                    elif ws < 5.5: wind_str = "Gentle Breeze"
+                    elif ws < 8.0: wind_str = "Moderate Breeze"
+                    elif ws < 10.8: wind_str = "Fresh Breeze"
+                    else: wind_str = "Strong Breeze"
+
+            # --- Solar ---
+            if fetch_solar:
+                solar_data = self.solar_client.get_solar_position(lat, lon, dt)
+                elevation = solar_data['elevation']
+                azimuth = solar_data['azimuth']
+                
+                # Daylight Condition
+                daylight_cond = "Night"
+                if elevation >= 60:
+                    daylight_cond = "Excellent"
+                elif elevation >= 45:
+                    daylight_cond = "Good"
+                elif elevation >= 0:
+                    daylight_cond = "Poor (Low Sun)"
+
+            # --- Scoring ---
+            # Score calculated only if requested OR if default (attrs is None)
+            possible_to_score = (fetch_weather and weather) and (fetch_solar and elevation is not None)
+            should_score = (attrs is None) or ("inspection_quality_score" in attrs) or (len(attrs) == 0)
             
-            # Create Slot
+            if possible_to_score and should_score:
+                # Diffused Light (requires both)
+                is_diffused = (weather.cloud_cover > 70 and elevation > 45)
+                
+                score = 0
+                unsafe = weather.rain or weather.wind_speed > 10.7
+                
+                if not unsafe:
+                    if elevation < 0:
+                         score = 0
+                    elif elevation < 45:
+                        score = 20
+                    elif elevation < 60:
+                        score = 70
+                    else:
+                        score = 90
+                    
+                    if is_diffused and score > 0:
+                        score = min(score + 10, 100)
+            
+            t_end = time.perf_counter()
+            proc_time = (t_end - t_start) * 1000.0
+
+            # Create Slot with optional fields
             slot = TimeSlot(
                 start_time=dt,
                 end_time=dt + timedelta(minutes=15),
-                inspection_quality_score=score,
-                daylight_condition=daylight_cond,
-                is_day=weather.is_day,
-                cloud_condition=cloud_cond,
-                wind_strength=wind_str,
-                diffused_light=is_diffused,
-                elevation=round(elevation, 2),
-                azimuth=round(azimuth, 2),
-                wind_speed=round(weather.wind_speed, 2),
-                cloud_cover=weather.cloud_cover,
-                rain=weather.rain
+                processing_time_ms=proc_time
             )
+            
+            # Helper to check if field should be included
+            def is_requested(field):
+                return attrs is None or len(attrs) == 0 or field in attrs
+
+            if fetch_solar and elevation is not None:
+                if is_requested("elevation"): slot.elevation = round(elevation, 2)
+                if is_requested("azimuth"): slot.azimuth = round(azimuth, 2)
+                if is_requested("daylight_condition"): slot.daylight_condition = daylight_cond
+
+            if fetch_weather and weather:
+                if is_requested("cloud_cover"): slot.cloud_cover = weather.cloud_cover
+                if is_requested("wind_speed"): slot.wind_speed = round(weather.wind_speed, 2)
+                if is_requested("rain"): slot.rain = weather.rain
+                if is_requested("is_day"): slot.is_day = weather.is_day
+                if is_requested("cloud_condition"): slot.cloud_condition = cloud_cond
+                if is_requested("wind_strength"): slot.wind_strength = wind_str
+                
+            if possible_to_score:
+                 # diffused_light is a derived property
+                 if is_requested("diffused_light"): slot.diffused_light = is_diffused
+            
+            if possible_to_score and should_score:
+                slot.inspection_quality_score = score
+
             raw_slots.append(slot)
             
         # 3. Aggregate Consecutive Slots
@@ -119,7 +186,16 @@ class ScoringService:
         
         for next_slot in raw_slots[1:]:
             # Check if compatible to merge (identical attributes except time)
-            # We check scores and the categorical strings
+            # compare all optional fields
+            # We must compare ANY field that is not None. 
+            # If a field is None in both, it's equal.
+            
+            # Helper to safely compare optional floats
+            def is_substantially_equal(v1, v2):
+                 if v1 is None and v2 is None: return True
+                 if v1 is None or v2 is None: return False
+                 return v1 == v2
+
             is_same = (
                 next_slot.inspection_quality_score == current_slot.inspection_quality_score and
                 next_slot.daylight_condition == current_slot.daylight_condition and
@@ -127,17 +203,21 @@ class ScoringService:
                 next_slot.wind_strength == current_slot.wind_strength and
                 next_slot.diffused_light == current_slot.diffused_light and
                 next_slot.rain == current_slot.rain and
-                next_slot.is_day == current_slot.is_day
+                next_slot.is_day == current_slot.is_day and
+                # Granular attributes
+                is_substantially_equal(next_slot.elevation, current_slot.elevation) and
+                is_substantially_equal(next_slot.azimuth, current_slot.azimuth) and
+                is_substantially_equal(next_slot.cloud_cover, current_slot.cloud_cover) and
+                is_substantially_equal(next_slot.wind_speed, current_slot.wind_speed)
             )
             
             if is_same:
-                # Extend current slot
                 current_slot.end_time = next_slot.end_time
+                current_slot.processing_time_ms += next_slot.processing_time_ms
             else:
                 merged_slots.append(current_slot)
                 current_slot = next_slot
         
         merged_slots.append(current_slot)
         
-        # 4. Return all slots
         return merged_slots

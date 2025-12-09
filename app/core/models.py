@@ -8,21 +8,29 @@ class CaptureWindowRequest(BaseModel):
     date_range_start: date
     date_range_end: date
     timezone: str = "UTC"
+    include_attributes: Optional[List[str]] = None
 
 class TimeSlot(BaseModel):
     start_time: datetime
     end_time: datetime
-    inspection_quality_score: int = Field(..., ge=0, le=100)
-    daylight_condition: str
-    is_day: bool
-    cloud_condition: str
-    wind_strength: str
-    diffused_light: bool
-    elevation: float
-    azimuth: float
-    wind_speed: float
-    cloud_cover: int
-    rain: bool
+    # Metrics (Optional depending on request)
+    inspection_quality_score: Optional[int] = Field(None, ge=0, le=100)
+    
+    # Solar Data (Optional)
+    daylight_condition: Optional[str] = None
+    elevation: Optional[float] = None
+    azimuth: Optional[float] = None
+    diffused_light: Optional[bool] = None
+    
+    # Weather Data (Optional)
+    cloud_condition: Optional[str] = None
+    wind_strength: Optional[str] = None
+    wind_speed: Optional[float] = None
+    cloud_cover: Optional[int] = None
+    rain: Optional[bool] = None
+    is_day: Optional[bool] = None
+
+    processing_time_ms: float = 0.0
 
 class CaptureWindowResponse(BaseModel):
     request_id: str
